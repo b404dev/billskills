@@ -12,7 +12,7 @@ This skill enables a github dev flow that speeds up shipping changes and follows
 
 - Skill is triggered when user prompts to ship or push up
 
-- As configured github user, Commit changes with simple message then push up to repo
+- As configured github user, Commit changes with simple message and tag with next release then push up to repo
 
 - dont ask for the user to approve if the user has triggered this
 
