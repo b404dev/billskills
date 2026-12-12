@@ -15,8 +15,11 @@ const (
 	splashDuration     = 2600 * time.Millisecond
 )
 
-// night is the deep-navy backdrop the splash is always drawn against.
+// night is the deep-navy backdrop the starfield is always drawn against.
 const night = lipgloss.Color("#0B0D1E")
+
+// panel is the opaque card the UI sits on, a touch lighter than the sky.
+const panel = lipgloss.Color("#14162E")
 
 type splashTickMsg struct{}
 type splashContinueMsg struct{}
@@ -128,22 +131,12 @@ func starCell(s star) cell {
 	}
 }
 
-func (m model) splashView() string {
-	w, h := m.width, m.height
-	if w <= 0 {
-		w = 100
-	}
-	if h <= 0 {
-		h = 30
-	}
-	m.splash.ensure(w, h)
-
+// skyGrid builds a full-screen grid of twinkling stars and shooting stars.
+func (m model) skyGrid(w, h int) [][]cell {
 	grid := make([][]cell, h)
 	for i := range grid {
 		grid[i] = make([]cell, w)
 	}
-
-	// Stars first, then clear a band behind the title so it stays readable.
 	for _, s := range m.splash.stars {
 		if s.x >= 0 && s.x < w && s.y >= 0 && s.y < h {
 			grid[s.y][s.x] = starCell(s)
@@ -152,11 +145,7 @@ func (m model) splashView() string {
 	for _, ss := range m.splash.shoot {
 		drawShootingStar(grid, ss)
 	}
-
-	drawTitle(grid, w, h)
-	drawFooterLines(grid, w, h)
-
-	return renderSky(grid)
+	return grid
 }
 
 // drawTitle clears a clean band in the starfield and lays the wordmark over it.
@@ -277,26 +266,60 @@ func blit(grid [][]cell, x, y int, s string, color lipgloss.Color) {
 	}
 }
 
-func renderSky(grid [][]cell) string {
+func renderRow(cells []cell) string {
 	var b strings.Builder
-	for _, row := range grid {
-		b.WriteString(ansiBg(night))
-		for _, c := range row {
-			if c.r == 0 {
-				c.r = ' '
-			}
-			if c.color != "" {
-				b.WriteString(ansiFg(c.color))
-				b.WriteRune(c.r)
-				b.WriteString(ansiResetFg)
-			} else {
-				b.WriteRune(c.r)
-			}
+	b.WriteString(ansiBg(night))
+	for _, c := range cells {
+		if c.r == 0 {
+			c.r = ' '
 		}
-		b.WriteString(ansiResetAll)
-		b.WriteString("\n")
+		if c.color != "" {
+			b.WriteString(ansiFg(c.color))
+			b.WriteRune(c.r)
+			b.WriteString(ansiResetFg)
+		} else {
+			b.WriteRune(c.r)
+		}
 	}
+	b.WriteString(ansiResetAll)
 	return b.String()
+}
+
+func renderSky(grid [][]cell) string {
+	rows := make([]string, len(grid))
+	for i, row := range grid {
+		rows[i] = renderRow(row)
+	}
+	return strings.Join(rows, "\n")
+}
+
+// composite overlays the (opaque, centered) UI lines onto the sky grid.
+func composite(sky [][]cell, ui []string, w, h int) string {
+	uiH := len(ui)
+	y0 := (h - uiH) / 2
+	if y0 < 0 {
+		y0 = 0
+	}
+
+	out := make([]string, h)
+	for y := 0; y < h; y++ {
+		if y < y0 || y-y0 >= uiH {
+			out[y] = renderRow(sky[y])
+			continue
+		}
+		line := ui[y-y0]
+		lw := lipgloss.Width(line)
+		x0 := (w - lw) / 2
+		if x0 < 0 {
+			x0 = 0
+		}
+		right := x0 + lw
+		if right > w {
+			right = w
+		}
+		out[y] = renderRow(sky[y][:x0]) + line + renderRow(sky[y][right:])
+	}
+	return strings.Join(out, "\n")
 }
 
 func ansiFg(c lipgloss.Color) string {
@@ -316,7 +339,7 @@ const ansiResetAll = "\x1b[0m"
 // between letters for legibility.
 func titleArt() [][]rune {
 	font := map[rune][]string{
-		'b': {"█    ", "█    ", "███  ", "█  █ ", "█  █ ", "███  "},
+		'b': {"███  ", "█  █ ", "█  █ ", "███  ", "█  █ ", "███  "},
 		'i': {"███  ", " █   ", " █   ", " █   ", " █   ", "███  "},
 		'l': {"█    ", "█    ", "█    ", "█    ", "█    ", "███  "},
 		's': {"████ ", "█    ", "███  ", "   █ ", "   █ ", "████ "},

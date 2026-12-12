@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
 
 type step int
@@ -40,28 +39,18 @@ type theme struct {
 	bad      lipgloss.Color
 }
 
+// makeTheme returns the palette. The whole UI sits on a dark starfield, so the
+// colors are tuned for a dark backdrop regardless of the terminal theme.
 func makeTheme() theme {
-	if termenv.HasDarkBackground() {
-		return theme{
-			accent:   "#A78BFA",
-			accentHi: "#DDD6FE",
-			cursorBg: "#2A2456",
-			fg:       "#E5E7EB",
-			dim:      "#8B8CA0",
-			border:   "#5B4C8A",
-			good:     "#34D399",
-			bad:      "#F87171",
-		}
-	}
 	return theme{
-		accent:   "#6D28D9",
-		accentHi: "#4C1D95",
-		cursorBg: "#EDE9FE",
-		fg:       "#1F2937",
-		dim:      "#6B7280",
-		border:   "#8B5CF6",
-		good:     "#059669",
-		bad:      "#DC2626",
+		accent:   "#A78BFA",
+		accentHi: "#DDD6FE",
+		cursorBg: "#2A2456",
+		fg:       "#E5E7EB",
+		dim:      "#8B8CA0",
+		border:   "#5B4C8A",
+		good:     "#34D399",
+		bad:      "#F87171",
 	}
 }
 
@@ -138,11 +127,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 
 	case splashTickMsg:
-		if m.step == stepSplash {
-			m.splash.step()
-			return m, splashTickCmd()
-		}
-		return m, nil
+		m.splash.step()
+		return m, splashTickCmd()
 
 	case splashContinueMsg:
 		m.splashDone = true
@@ -261,29 +247,43 @@ func (m model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // ---------- rendering ----------
 
 func (m model) View() string {
+	w, h := m.width, m.height
+	if w <= 0 {
+		w = 100
+	}
+	if h <= 0 {
+		h = 30
+	}
+	m.splash.ensure(w, h)
+	sky := m.skyGrid(w, h)
+
 	if m.step == stepSplash {
-		return m.splashView()
-	}
-	if m.width == 0 {
-		m.width = 100
-		m.height = 30
+		drawTitle(sky, w, h)
+		drawFooterLines(sky, w, h)
+		return renderSky(sky)
 	}
 
-	header := m.headerView()
+	return composite(sky, strings.Split(m.cardView(), "\n"), w, h)
+}
+
+// cardView renders the UI as an opaque, centered card.
+func (m model) cardView() string {
+	inner := m.contentWidth() - 6
+	if inner < 12 {
+		inner = 12
+	}
+	header := lipgloss.NewStyle().AlignHorizontal(lipgloss.Center).Width(inner).Render(m.headerView())
 	content := m.contentView()
-	footer := m.footerView()
+	footer := lipgloss.NewStyle().AlignHorizontal(lipgloss.Center).Width(inner).Render(m.footerView())
 
-	top := lipgloss.JoinVertical(lipgloss.Center, header, "", content)
-	top = lipgloss.NewStyle().AlignHorizontal(lipgloss.Center).Width(m.width).Render(top)
-	body := lipgloss.JoinVertical(lipgloss.Left, top, "", footer)
-
-	// Vertically center the main body.
-	h := lipgloss.Height(body)
-	if m.height > h {
-		pad := (m.height - h) / 2
-		body = strings.Repeat("\n", pad) + body
-	}
-	return body
+	body := lipgloss.JoinVertical(lipgloss.Left, header, "", content, "", footer)
+	return lipgloss.NewStyle().
+		Background(panel).
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(m.theme.border).
+		Padding(1, 2).
+		Width(m.contentWidth()).
+		Render(body)
 }
 
 func (m model) headerView() string {
@@ -326,15 +326,6 @@ func (m model) contentView() string {
 	return ""
 }
 
-func (m model) box(content string) string {
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(m.theme.border).
-		Padding(1, 2).
-		Width(m.contentWidth()).
-		Render(content)
-}
-
 func (m model) contentWidth() int {
 	w := m.width
 	if w <= 0 {
@@ -348,17 +339,17 @@ func (m model) contentWidth() int {
 
 func (m model) fetchingView() string {
 	if m.fetchErr != nil {
-		return m.box(lipgloss.JoinVertical(lipgloss.Left,
+		return lipgloss.JoinVertical(lipgloss.Left,
 			lipgloss.NewStyle().Foreground(m.theme.bad).Bold(true).Render("✗ failed to fetch skills"),
 			"",
 			lipgloss.NewStyle().Foreground(m.theme.dim).Render(m.fetchErr.Error()),
-		))
+		)
 	}
 	line := lipgloss.JoinHorizontal(lipgloss.Center,
 		m.spinner.View(),
 		lipgloss.NewStyle().Foreground(m.theme.fg).Render("  Fetching skills from "+m.repo+"@"+m.ref+"…"),
 	)
-	return m.box(line)
+	return line
 }
 
 type row struct {
@@ -407,7 +398,7 @@ func (m model) listView(title string, rows []row) string {
 	}
 
 	head := lipgloss.NewStyle().Foreground(m.theme.accent).Bold(true).Render(title)
-	return m.box(lipgloss.JoinVertical(lipgloss.Left, head, "", b.String()))
+	return lipgloss.JoinVertical(lipgloss.Left, head, "", b.String())
 }
 
 func (m model) skillsView() string {
@@ -456,7 +447,7 @@ func (m model) confirmView() string {
 	hint := lipgloss.NewStyle().Foreground(m.theme.dim).Italic(true).
 		Render("Files are copied into .agents/skills and .claude/skills.")
 
-	return m.box(lipgloss.JoinVertical(lipgloss.Left, head, "", skillLine, agentLine, dirLine, "", hint))
+	return lipgloss.JoinVertical(lipgloss.Left, head, "", skillLine, agentLine, dirLine, "", hint)
 }
 
 func (m model) doneView() string {
@@ -474,7 +465,7 @@ func (m model) doneView() string {
 	head := lipgloss.NewStyle().Foreground(m.theme.good).Bold(true).Render("Done")
 	tip := lipgloss.NewStyle().Foreground(m.theme.dim).Italic(true).
 		Render("Now try a skill in your agent, e.g. $crit, $kiss or $ship.")
-	return m.box(lipgloss.JoinVertical(lipgloss.Left, head, "", strings.Join(lines, "\n"), "", tip))
+	return lipgloss.JoinVertical(lipgloss.Left, head, "", strings.Join(lines, "\n"), "", tip)
 }
 
 // ---------- color helpers ----------
