@@ -40,7 +40,7 @@ which agents you want. Confirm on a final review screen and it's done.
 
 | Skill | What it does |
 | --- | --- |
-| `crit` | Review your work and give constructive criticism when you ask for a critique |
+| `crit` | Grill your work on system design, security, and maintainability when you ask for a critique |
 | `kiss` | Simplify code, plans, or explanations when you want to cut complexity |
 | `ship` | GitHub dev flow for features and fixes |
 
