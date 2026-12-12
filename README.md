@@ -43,6 +43,7 @@ which agents you want. Confirm on a final review screen and it's done.
 | `crit` | Grill your work on system design, security, and maintainability when you ask for a critique |
 | `kiss` | Simplify code, plans, or explanations when you want to cut complexity |
 | `ship` | GitHub dev flow for features and fixes |
+| `theledger` | Keep an opt-in ledger of every shell command and tool call the agent runs |
 
 Add a skill to this repo and it shows up the next time someone runs
 `billskills`.
