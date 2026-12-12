@@ -1,76 +1,97 @@
 # billskills
 
-Use the same skills across your projects. You edit them here once, and load them into whichever agent you use — Codex, OpenCode, or Claude Code.
+**Write your skills once. Use them with every agent.**
 
-There are two ways to set a project up:
+`billskills` installs a shared set of [agent skills](#what-you-get) into any
+project in seconds — through a fast, terminal-first UI — so Codex, OpenCode,
+and Claude Code all read the same instructions. Edit a skill here once, and
+every project picks it up.
 
-- **`billskills` CLI** — a quick interactive installer (recommended for individuals).
-- **Git submodule** — pins a specific version per project (recommended for teams).
+![billskills in action: the command is typed, a starfield title animates, then the skills picker appears](docs/hero.gif)
 
-## Quick start (the `billskills` CLI)
+[![Release](https://img.shields.io/github/v/release/b404dev/billskills?label=release)](https://github.com/b404dev/billskills/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/b404dev/billskills/ci.yml?branch=main&label=ci)](https://github.com/b404dev/billskills/actions)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Install the prebuilt binary:
+## Quick start
+
+Install the prebuilt binary, then run it from the project where you want the
+skills:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/b404dev/billskills/main/scripts/install.sh | bash
 ```
 
-Then, from the root of the project where you want the skills, run it:
-
 ```bash
+cd your-project
 billskills
 ```
 
-A terminal UI opens. It downloads the skills from this repo, lets you pick which
-skills and which agents you want, then copies them into your project:
+A terminal UI opens, downloads the skills, and lets you tick which skills and
+which agents you want. Confirm on a final review screen and it's done.
 
-| Agent       | Destination           |
-| ----------- | --------------------- |
-| Codex       | `.agents/skills/`     |
-| OpenCode    | `.agents/skills/`     |
-| Claude Code | `.claude/skills/`     |
+| Agent       | Destination          |
+| ----------- | -------------------- |
+| Codex       | `.agents/skills/`    |
+| OpenCode    | `.agents/skills/`    |
+| Claude Code | `.claude/skills/`    |
 
-Re-run `billskills` to review updates. The confirmation screen shows each
-selected destination. New skills install on Enter, and matching copies are
-skipped. If a copy differs, the default is to keep it. Highlight that
-destination and press Space to choose replacement, then Enter to apply.
-Replacement updates the whole skill directory, including removing local-only
-files. Symlinked skills stay under your existing link or submodule workflow.
+## What you get
 
-It also works against private repos when `GITHUB_TOKEN` is set.
+| Skill | What it does |
+| --- | --- |
+| `crit` | Review your work and give constructive criticism when you ask for a critique |
+| `kiss` | Simplify code, plans, or explanations when you want to cut complexity |
+| `ship` | GitHub dev flow for features and fixes |
+
+Add a skill to this repo and it shows up the next time someone runs
+`billskills`.
+
+## Tour
+
+Four keyboard-driven screens. `↑/↓` move, `space` toggle, `enter` continue,
+`q` quit.
+
+| Select skills | Select agents |
+| --- | --- |
+| ![Select skills screen: crit, kiss, and ship, each with a one-line description](docs/skills.png) | ![Select agents screen: Codex, OpenCode, and Claude Code](docs/agents.png) |
+
+| Review destinations | Done |
+| --- | --- |
+| ![Review installation screen: every destination listed before anything is written](docs/confirm.png) | ![Done screen: each skill installed and where](docs/done.png) |
+
+## Safe by default
+
+`billskills` reviews before it writes and treats your existing setup with care.
+
+- **Re-run to update.** Matching copies are skipped; only new skills install.
+- **Your changes win.** If a copy differs from the repo, the default keeps your
+  local version. Highlight that destination and press `space` to replace it —
+  replacement also removes local-only files.
+- **Symlinks are left alone.** Skills managed through a link or submodule
+  workflow stay under that workflow.
+- **Private repos work.** Set `GITHUB_TOKEN` (or `GH_TOKEN`) to fetch from a
+  private repo.
+
+Skills are prompt instructions, not executables — the installer only copies
+files into the skill folders and never runs any of them.
 
 ## Try a skill
 
-Open your agent in the project. Paste one example into the chat:
-
-**Get feedback on your changes**
+Open your agent in the project and paste one of these into the chat:
 
 ```text
 $crit Review my changes before I open a pull request.
-```
-
-**Simplify a plan**
-
-```text
 $kiss Simplify the plan above while keeping the requirements.
-```
-
-**Commit and push your work** (uses your configured GitHub account)
-
-```text
 $ship Ship my changes on a branch called feat/add-search.
 ```
 
 ## Team workflow (git submodules)
 
-For teams that want each project to pin an exact skill version, use a Git
-submodule instead. This is the same set of skills, recorded in version control.
+Teams that want each project to pin an exact skill version can use a Git
+submodule instead of the CLI — the same skills, recorded in version control.
 
-### 1. Add the skills to your project
-
-Open a terminal at the root of the Git repo **where you want to use the skills**.
-For example, if you're adding them to `my-app`, run the commands in `my-app`.
-Paste this block once in Bash or Zsh on macOS or Linux.
+**Add the skills to your project** (run these in the target repo):
 
 ```bash
 git submodule add -b main https://github.com/b404dev/billskills.git vendor/billskills
@@ -81,43 +102,21 @@ for skill in crit kiss ship; do
 done
 ```
 
-The links let Codex, OpenCode and Claude Code read the skills from the same
-checkout. To check the setup, run the command below. You should see the critique
-instructions.
-
-```bash
-cat .agents/skills/crit/SKILL.md
-```
-
-Commit the setup and push your branch so teammates can use it too.
+The links let Codex, OpenCode, and Claude Code read the skills from the same
+checkout. Commit the setup and push it:
 
 ```bash
 git add .gitmodules vendor/billskills .agents/skills/{crit,kiss,ship} .claude/skills/{crit,kiss,ship}
 git commit -m "Add shared skills from billskills"
 ```
 
-### 2. Join a project that already uses these skills
-
-When cloning the **project**, include `--recurse-submodules` to download its
-skills too. Replace the example URL with your project's clone URL.
+**Join a project that already uses them**, cloning with submodules:
 
 ```bash
 git clone --recurse-submodules https://github.com/YOUR-TEAM/YOUR-PROJECT.git
 ```
 
-Already cloned the project? Run this inside it on the branch that contains the
-setup.
-
-```bash
-git pull
-git submodule update --init
-```
-
-### 3. Pick up a skill update
-
-Edit the skill in this repo and merge it into `main`. When a project is ready
-for the update, run this from that project's root and push the resulting commit
-through your usual workflow.
+**Pick up an update** from a project's root:
 
 ```bash
 git submodule update --init --remote vendor/billskills
@@ -125,11 +124,56 @@ git add vendor/billskills
 git commit -m "Update shared skills"
 ```
 
-Teammates can then use the two commands in step 2 to pull the version you selected.
+## Install
 
-## Building from source
+Prebuilt binary (macOS and Linux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/b404dev/billskills/main/scripts/install.sh | bash
+```
+
+Prebuilt binaries for macOS, Linux, and Windows are also published on the
+[releases page](https://github.com/b404dev/billskills/releases).
+
+From Go:
+
+```bash
+go install github.com/b404dev/billskills/loader@latest
+```
+
+From source:
 
 ```bash
 cd loader
 go build -o billskills .
 ```
+
+The installer installs to `~/.local/bin` by default and honors
+`BILLSKILLS_REPO`, `BILLSKILLS_VERSION`, and `BILLSKILLS_BIN_DIR`.
+
+## CLI reference
+
+| Flag | Description | Default |
+| --- | --- | --- |
+| `-repo` | GitHub repo (`owner/name`) that hosts the skills | `b404dev/billskills` |
+| `-ref` | Branch or tag to fetch | `main` |
+| `-dir` | Project directory to install into | `.` |
+
+Set `GITHUB_TOKEN` (or `GH_TOKEN`) when fetching from a private repo.
+
+## Troubleshooting
+
+- **`billskills` not found** — the installer prints a hint if `~/.local/bin`
+  isn't on your `PATH`. Add it with `export PATH="$HOME/.local/bin:$PATH"`.
+- **Private repo download fails** — set `GITHUB_TOKEN` before running.
+- **`install already in progress`** — a previous run was interrupted. Inspect
+  the `.billskills-*` directory the message names, then re-run.
+
+## Contributing
+
+Contributions are welcome — new skills, loader improvements, or docs. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
