@@ -19,6 +19,9 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && github.event.pull_request.merged == true)
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      skip: ${{ steps.release.outputs.skip }}
     steps:
       - name: Resolve release tag
         id: release
@@ -64,3 +67,66 @@ jobs:
             --target "$TARGET" \
             --title "$TAG" \
             --generate-notes
+
+  build:
+    needs: release
+    if: >
+      needs.release.result == 'success' &&
+      needs.release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: loader/go.mod
+
+      - name: Build and package
+        id: build
+        working-directory: loader
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+          VERSION: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          bin="billskills"
+          [ "$GOOS" = "windows" ] && bin="billskills.exe"
+          go build -trimpath -ldflags "-s -w" -o "$bin" .
+
+          asset="billskills_${version}_${GOOS}_${GOARCH}"
+          if [ "$GOOS" = "windows" ]; then
+            asset="${asset}.zip"
+            zip -q "$asset" "$bin"
+          else
+            asset="${asset}.tar.gz"
+            tar -czf "$asset" "$bin"
+          fi
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Upload asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+          ASSET: ${{ steps.build.outputs.asset }}
+        working-directory: loader
+        run: |
+          gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
