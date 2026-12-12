@@ -372,46 +372,83 @@ type row struct {
 }
 
 func (m model) listView(title string, rows []row) string {
-	var b strings.Builder
+	inner := m.contentWidth() - 6
+	if inner < 12 {
+		inner = 12
+	}
+
+	// Fit the name column to the longest name so descriptions get the room.
+	titleCol := 4
+	for _, r := range rows {
+		if w := lipgloss.Width(r.title); w > titleCol {
+			titleCol = w
+		}
+	}
+	titleCol++
+	if titleCol > 16 {
+		titleCol = 16
+	}
+	// Two-cell leading marker + "◉ " + name column + "  " separator.
+	descWidth := inner - titleCol - 6
+	if descWidth < 8 {
+		descWidth = 8
+	}
+
+	lines := make([]string, 0, len(rows))
 	for i, r := range rows {
 		mark := "○"
+		markColor := m.theme.dim
 		if r.sel {
 			mark = "◉"
-		}
-		markStyle := lipgloss.NewStyle().Foreground(m.theme.dim)
-		if r.sel {
-			markStyle = markStyle.Foreground(m.theme.accent)
+			markColor = m.theme.accent
 		}
 
-		nameStyle := lipgloss.NewStyle().Foreground(m.theme.fg).Bold(r.sel)
-		if !r.sel {
-			nameStyle = lipgloss.NewStyle().Foreground(m.theme.fg)
+		nameStyle := lipgloss.NewStyle().Foreground(m.theme.fg)
+		if r.sel {
+			nameStyle = nameStyle.Bold(true)
 		}
 
 		line := lipgloss.JoinHorizontal(lipgloss.Left,
-			markStyle.Render(mark),
+			lipgloss.NewStyle().Foreground(markColor).Render(mark),
 			" ",
-			nameStyle.Width(16).Render(r.title),
+			nameStyle.Width(titleCol).Render(r.title),
 			"  ",
-			lipgloss.NewStyle().Foreground(m.theme.dim).Italic(true).Render(r.desc),
+			lipgloss.NewStyle().Foreground(m.theme.dim).Italic(true).Render(truncate(r.desc, descWidth)),
 		)
 
+		// A two-cell leading marker keeps the text column aligned.
 		if i == m.cursor {
 			line = "❯ " + line
 			line = lipgloss.NewStyle().
 				Background(m.theme.cursorBg).
-				Padding(0, 1).
-				Width(m.contentWidth() - 6).
+				Width(inner).
 				Render(line)
 		} else {
 			line = "  " + line
 		}
-		b.WriteString(line)
-		b.WriteString("\n")
+		lines = append(lines, line)
 	}
 
 	head := lipgloss.NewStyle().Foreground(m.theme.accent).Bold(true).Render(title)
-	return lipgloss.JoinVertical(lipgloss.Left, head, "", b.String())
+	return lipgloss.JoinVertical(lipgloss.Left, head, "", strings.Join(lines, "\n"))
+}
+
+// truncate shortens s to at most max cells, ending in an ellipsis when cut.
+func truncate(s string, max int) string {
+	if lipgloss.Width(s) <= max {
+		return s
+	}
+	runes := []rune(s)
+	w := 0
+	i := 0
+	for ; i < len(runes); i++ {
+		cw := lipgloss.Width(string(runes[i]))
+		if w+cw > max-1 { // leave a cell for the ellipsis
+			break
+		}
+		w += cw
+	}
+	return string(runes[:i]) + "…"
 }
 
 func (m model) skillsView() string {
