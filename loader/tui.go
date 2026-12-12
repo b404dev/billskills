@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -69,6 +70,7 @@ type model struct {
 	fetchErr   error
 	cleanupFn  func()
 	spinner    spinner.Model
+	targets    []installTarget
 	results    []installResult
 
 	width, height int
@@ -190,6 +192,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch msg.String() {
 			case "enter":
 				m.cursor = 0
+				m.targets = planInstall(m.projectDir, m.skills, m.skillSel, m.agentSel)
 				m.step = stepConfirm
 			case "esc", "left":
 				m.cursor = 0
@@ -235,8 +238,18 @@ func handleListKeys(m model, n int, sel *[]bool, msg tea.KeyMsg) model {
 func (m model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "enter":
-		m.results = installSkills(m.projectDir, m.skills, m.skillSel, m.agentSel)
+		m.results = applyInstall(m.projectDir, m.targets)
 		m.step = stepDone
+	case "up", "k":
+		m.cursor = max(0, m.cursor-1)
+	case "down", "j":
+		if m.cursor+1 < len(m.targets) {
+			m.cursor++
+		}
+	case " ":
+		if len(m.targets) > 0 && m.targets[m.cursor].differs() {
+			m.targets[m.cursor].replace = !m.targets[m.cursor].replace
+		}
 	case "esc", "left":
 		m.cursor = 0
 		m.step = stepAgents
@@ -299,7 +312,7 @@ func (m model) footerView() string {
 	case stepSkills, stepAgents:
 		hint = "↑/↓ move   space toggle   a all   n none   enter continue   q quit"
 	case stepConfirm:
-		hint = "enter install   esc back   q quit"
+		hint = "↑/↓ review   space keep/replace   enter apply   esc back"
 	case stepDone:
 		hint = "any key quit"
 	default:
@@ -418,36 +431,42 @@ func (m model) agentsView() string {
 }
 
 func (m model) confirmView() string {
-	var skills []string
-	for i, on := range m.skillSel {
-		if on {
-			skills = append(skills, m.skills[i].Name)
-		}
+	lines := []string{"Review installation in " + m.projectDir}
+	if len(m.targets) == 0 {
+		return strings.Join(append(lines, "Nothing selected."), "\n")
 	}
-	var ags []string
-	for i, on := range m.agentSel {
-		if on {
-			ags = append(ags, agents[i].Name)
+	// Keep the focused destination visible when there are many skills.
+	visible := max(1, m.height-14)
+	start := max(0, m.cursor-visible+1)
+	end := min(start+visible, len(m.targets))
+	for i := start; i < end; i++ {
+		t := m.targets[i]
+		var action string
+		switch {
+		case t.err != nil:
+			action = "skip (" + t.err.Error() + ")"
+		case t.current == nil:
+			action = "install new"
+		case !t.differs():
+			action = "up to date"
+		case t.replace:
+			action = "changed · replace entire skill"
+		default:
+			action = "changed · keep local copy"
 		}
+		cursor := "  "
+		if i == m.cursor {
+			cursor = "❯ "
+		}
+		lines = append(lines, cursor+filepath.Join(t.dir, t.skill.Name)+"  "+action)
 	}
-
-	head := lipgloss.NewStyle().Foreground(m.theme.accent).Bold(true).Render("Ready to install")
-	skillLine := lipgloss.JoinHorizontal(lipgloss.Left,
-		lipgloss.NewStyle().Foreground(m.theme.dim).Render("Skills: "),
-		lipgloss.NewStyle().Foreground(m.theme.fg).Bold(true).Render(strings.Join(skills, ", ")),
-	)
-	agentLine := lipgloss.JoinHorizontal(lipgloss.Left,
-		lipgloss.NewStyle().Foreground(m.theme.dim).Render("Agents: "),
-		lipgloss.NewStyle().Foreground(m.theme.fg).Bold(true).Render(strings.Join(ags, ", ")),
-	)
-	dirLine := lipgloss.JoinHorizontal(lipgloss.Left,
-		lipgloss.NewStyle().Foreground(m.theme.dim).Render("Into:   "),
-		lipgloss.NewStyle().Foreground(m.theme.fg).Render(m.projectDir),
-	)
-	hint := lipgloss.NewStyle().Foreground(m.theme.dim).Italic(true).
-		Render("Files are copied into .agents/skills and .claude/skills.")
-
-	return lipgloss.JoinVertical(lipgloss.Left, head, "", skillLine, agentLine, dirLine, "", hint)
+	if end-start < len(m.targets) {
+		lines = append(lines, fmt.Sprintf("%d–%d of %d", start+1, end, len(m.targets)))
+	}
+	if m.targets[m.cursor].differs() {
+		lines = append(lines, "Replacing also removes local-only files.")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m model) doneView() string {
@@ -458,8 +477,11 @@ func (m model) doneView() string {
 				lipgloss.NewStyle().Foreground(m.theme.bad).Render("✗ "+r.Skill+" → "+r.Dir+" — "+r.Err.Error()))
 			continue
 		}
-		lines = append(lines,
-			lipgloss.NewStyle().Foreground(m.theme.good).Render("✓ "+r.Skill+" → "+r.Dir+" ("+strconv.Itoa(r.Files)+" files)"))
+		action := r.Action
+		if r.Files > 0 {
+			action += " (" + strconv.Itoa(r.Files) + " files)"
+		}
+		lines = append(lines, lipgloss.NewStyle().Foreground(m.theme.good).Render("✓ "+r.Skill+" → "+r.Dir+" · "+action))
 	}
 
 	head := lipgloss.NewStyle().Foreground(m.theme.good).Bold(true).Render("Done")

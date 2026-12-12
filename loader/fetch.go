@@ -10,14 +10,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
 
 // Skill is one installable skill parsed from a SKILL.md file.
 type Skill struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
+	Name        string
+	Description string
 	// Dir is the on-disk source directory (inside a temp dir).
 	Dir string
 }
@@ -65,6 +66,12 @@ func extractSkills(r io.Reader) ([]Skill, func(), error) {
 		return nil, cleanup, err
 	}
 
+	root, err := os.OpenRoot(tmp)
+	if err != nil {
+		return nil, cleanup, err
+	}
+	defer root.Close()
+
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, cleanup, err
@@ -81,25 +88,32 @@ func extractSkills(r io.Reader) ([]Skill, func(), error) {
 			return nil, cleanup, err
 		}
 
-		idx := strings.Index(hdr.Name, ".agents/skills/")
-		if idx < 0 {
+		wrapper, path, ok := strings.Cut(strings.TrimSuffix(hdr.Name, "/"), "/")
+		if !ok || !strings.HasPrefix(path, ".agents/skills/") {
 			continue
 		}
-		rel := hdr.Name[idx:]
-		dst := filepath.Join(tmp, rel)
+		if !safeComponent(wrapper) || !safeArchivePath(path) {
+			return nil, cleanup, fmt.Errorf("invalid archive path %q", hdr.Name)
+		}
+		rel, err := filepath.Localize(path)
+		if err != nil {
+			return nil, cleanup, err
+		}
 
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(dst, 0o755); err != nil {
+			if err := root.MkdirAll(rel, 0o755); err != nil {
 				return nil, cleanup, err
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
 				return nil, cleanup, err
 			}
-			if err := writeTarFile(dst, tr, hdr.Mode); err != nil {
+			if err := writeTarFile(root, rel, tr, hdr.Mode); err != nil {
 				return nil, cleanup, err
 			}
+		default:
+			return nil, cleanup, fmt.Errorf("unsupported archive entry %q", hdr.Name)
 		}
 	}
 
@@ -110,14 +124,32 @@ func extractSkills(r io.Reader) ([]Skill, func(), error) {
 	return skills, cleanup, nil
 }
 
-func writeTarFile(dst string, r io.Reader, mode int64) error {
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(mode))
+func writeTarFile(root *os.Root, dst string, r io.Reader, mode int64) error {
+	f, err := root.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL, os.FileMode(mode).Perm())
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = io.Copy(f, r)
-	return err
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
+}
+
+func safeArchivePath(path string) bool {
+	for component := range strings.SplitSeq(path, "/") {
+		if !safeComponent(component) {
+			return false
+		}
+	}
+	return true
+}
+
+func safeComponent(name string) bool {
+	return filepath.IsLocal(name) && !strings.HasSuffix(name, ".") && !strings.HasSuffix(name, " ") &&
+		!strings.ContainsAny(name, `/\:`) &&
+		strings.IndexFunc(name, unicode.IsControl) < 0
 }
 
 func parseSkills(dir string) ([]Skill, error) {
@@ -126,6 +158,7 @@ func parseSkills(dir string) ([]Skill, error) {
 		return nil, err
 	}
 	var skills []Skill
+	names := make(map[string]bool)
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -134,7 +167,15 @@ func parseSkills(dir string) ([]Skill, error) {
 		if err != nil {
 			return nil, err
 		}
+		key := strings.ToLower(s.Name)
+		if names[key] {
+			return nil, fmt.Errorf("duplicate skill name %q", s.Name)
+		}
+		names[key] = true
 		skills = append(skills, s)
+	}
+	if len(skills) == 0 {
+		return nil, fmt.Errorf("no skills found in .agents/skills")
 	}
 	sort.Slice(skills, func(i, j int) bool { return skills[i].Name < skills[j].Name })
 	return skills, nil
@@ -151,11 +192,26 @@ func parseSkill(dir string) (Skill, error) {
 	if strings.HasPrefix(text, "---") {
 		rest := text[3:]
 		if i := strings.Index(rest, "\n---"); i >= 0 {
-			_ = yaml.Unmarshal([]byte(rest[:i]), &s)
+			var metadata struct {
+				Name        string `yaml:"name"`
+				Description string `yaml:"description"`
+			}
+			if err := yaml.Unmarshal([]byte(rest[:i]), &metadata); err != nil {
+				return s, fmt.Errorf("invalid metadata in %s: %w", dir, err)
+			}
+			s.Name = metadata.Name
+			s.Description = metadata.Description
 		}
 	}
 	if s.Name == "" {
 		s.Name = filepath.Base(dir)
 	}
+	if !validSkillName(s.Name) {
+		return s, fmt.Errorf("invalid skill name %q", s.Name)
+	}
 	return s, nil
+}
+
+func validSkillName(name string) bool {
+	return safeComponent(name) && !strings.HasPrefix(strings.ToLower(name), ".billskills-")
 }

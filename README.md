@@ -30,8 +30,14 @@ skills and which agents you want, then copies them into your project:
 | OpenCode    | `.agents/skills/`     |
 | Claude Code | `.claude/skills/`     |
 
-Re-run `billskills` any time to pick up the latest skills or change your
-selection. It also works against private repos when `GITHUB_TOKEN` is set.
+Re-run `billskills` to review updates. The confirmation screen shows each
+selected destination. New skills install on Enter, and matching copies are
+skipped. If a copy differs, the default is to keep it. Highlight that
+destination and press Space to choose replacement, then Enter to apply.
+Replacement updates the whole skill directory, including removing local-only
+files. Symlinked skills stay under your existing link or submodule workflow.
+
+It also works against private repos when `GITHUB_TOKEN` is set.
 
 ## Try a skill
 
