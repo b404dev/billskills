@@ -64,8 +64,10 @@ submodule setups are left untouched. Preserve this when changing `install.go`.
 
 ## Releases
 
-Merging a PR labeled `release:vX.Y.Z` cuts a release with prebuilt binaries.
-To release manually, run the "Release on merge" workflow with a tag.
+Pushing to `main` — including merging a PR — automatically tags and releases
+the next patch version with prebuilt binaries; there's nothing to do by hand.
+To cut a major or minor bump instead, run the "Release" workflow manually and
+pick a bump.
 
 ## Docs
 
