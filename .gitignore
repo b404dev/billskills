@@ -1,0 +1,8 @@
+# Local build artifacts
+loader/billskills
+loader/billskills.exe
+loader/loader
+
+# Skills installed while testing the loader
+loader/.agents/
+loader/.claude/
