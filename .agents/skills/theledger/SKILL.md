@@ -1,9 +1,15 @@
 ---
 name: theledger
-description: Records each shell command the agent runs when the user asks to keep a command ledger.
+description: Records each shell command the agent runs. Use when the user asks to keep a command ledger, log commands, start recording, or track the shell commands you run.
 ---
 
 # The Ledger
+
+When this skill is triggered, do not log anything yet. First ask the user (using your question/ask tool if available):
+
+> Do you want to log all shell commands from here on out for this session?
+
+If the user declines, stop and take no further action. If they accept, enable logging for the rest of this session: route every subsequent shell command through `scripts/run.bash` until the user asks to stop.
 
 While logging is active, run each shell command through `scripts/run.bash` from this skill's directory. Use the helper's absolute path so the command still runs in its intended working directory.
 
