@@ -5,14 +5,15 @@ if (( $# == 0 )); then
   exit 2
 fi
 
-ledger_dir=${HOME:?}/.theledger
-(
-  umask 077
-  if [[ ! -d $ledger_dir ]]; then
-    mkdir -p -- "$ledger_dir" || exit 1
-  fi
-  printf -v entry '%q ' "$@"
-  printf '%s\n' "${entry% }" >> "$ledger_dir/commands.log"
-) || exit 1
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+# One line per entry: timestamp, working directory, shell-escaped command.
+timestamp=$(date '+%Y-%m-%dT%H:%M:%S%z')
+printf -v cmd '%q ' "$@"
+printf -v entry '%s\t%s\t%s' "$timestamp" "$PWD" "${cmd% }"
+
+# Write through the append-only helper so ledger-write permission stays
+# separate from permission to run the command itself.
+bash "$here/log.bash" "$entry" || exit 1
 
 exec -- "$@"
