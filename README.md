@@ -40,6 +40,7 @@ which agents you want. Confirm on a final review screen and it's done.
 
 | Skill | What it does |
 | --- | --- |
+| `climb` | Hill-climb toward a goal: ask what you want, then make small changes and keep the ones that get closer until it's done |
 | `crit` | Grill your work on system design, security, and maintainability when you ask for a critique |
 | `kiss` | Simplify code, plans, or explanations when you want to cut complexity |
 | `ship` | GitHub dev flow for features and fixes |
