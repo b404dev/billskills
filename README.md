@@ -42,7 +42,7 @@ which agents you want. Confirm on a final review screen and it's done.
 | --- | --- |
 | `climb` | Hill-climb toward a goal: ask what you want, then make small changes and keep the ones that get closer until it's done |
 | `crit` | Grill your work on system design, security, and maintainability when you ask for a critique |
-| `kiss` | Simplify code, plans, or explanations when you want to cut complexity |
+| `kiss` | Write readable code: clear names, plain flow, and no abstraction the problem doesn't need |
 | `ship` | GitHub dev flow for features and fixes |
 | `theledger` | Keep an opt-in ledger of every shell command and tool call the agent runs |
 
@@ -84,7 +84,7 @@ Open your agent in the project and paste one of these into the chat:
 
 ```text
 $crit Review my changes before I open a pull request.
-$kiss Simplify the plan above while keeping the requirements.
+$kiss Make this function readable without changing what it does.
 $ship Ship my changes on a branch called feat/add-search.
 ```
 
